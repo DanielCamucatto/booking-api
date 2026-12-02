@@ -1,0 +1,31 @@
+# Development: `docker compose up -d`, then `docker compose exec app php artisan …`.
+services:
+  app:
+    build: { context: ., target: dev }
+    command: frankenphp php-server --root public/ --listen :8000
+    user: "${UID:-1000}:${GID:-1000}"
+    environment:
+      DB_CONNECTION: pgsql
+      DB_HOST: postgres
+      DB_DATABASE: booking
+      DB_USERNAME: booking
+      DB_PASSWORD: booking
+      XDG_CONFIG_HOME: /tmp
+      XDG_DATA_HOME: /tmp
+    volumes: [".:/app"]
+    ports: ["8010:8000"]
+    depends_on:
+      postgres: { condition: service_healthy }
+
+  postgres:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_DB: booking
+      POSTGRES_USER: booking
+      POSTGRES_PASSWORD: booking
+    ports: ["54330:5432"]
+    volumes: ["./docker/postgres-init.sql:/docker-entrypoint-initdb.d/init.sql:ro"]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "booking"]
+      interval: 2s
+      retries: 30
