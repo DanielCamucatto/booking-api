@@ -1,0 +1,30 @@
+# The production image with a local PostgreSQL, as CI runs it:
+#   docker compose -f compose.prod.yaml up -d --build --wait
+services:
+  app:
+    build: { context: ., target: prod }
+    environment:
+      APP_KEY: base64:Y2ktb25seS1rZXktbm90LWEtc2VjcmV0LTMyYnl0ZXM=  # CI only
+      APP_URL: http://localhost:8020
+      DB_CONNECTION: pgsql
+      DB_HOST: postgres
+      DB_DATABASE: booking
+      DB_USERNAME: booking
+      DB_PASSWORD: booking
+      CACHE_STORE: database
+      QUEUE_CONNECTION: database
+      MAIL_MAILER: log
+    ports: ["8020:8080"]
+    depends_on:
+      postgres: { condition: service_healthy }
+
+  postgres:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_DB: booking
+      POSTGRES_USER: booking
+      POSTGRES_PASSWORD: booking
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "booking"]
+      interval: 2s
+      retries: 30

@@ -1,0 +1,86 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: Style, static analysis and tests (PostgreSQL)
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:18-alpine
+        env:
+          POSTGRES_DB: booking_test
+          POSTGRES_USER: booking
+          POSTGRES_PASSWORD: booking
+        ports: ['5432:5432']
+        options: --health-cmd "pg_isready -U booking" --health-interval 2s --health-retries 30
+    env:
+      DB_HOST: 127.0.0.1
+      DB_USERNAME: booking
+      DB_PASSWORD: booking
+    steps:
+      - uses: actions/checkout@v7
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.5'
+          extensions: pdo_pgsql, intl, pcntl
+          coverage: pcov
+          tools: composer:v2
+      - name: Composer cache
+        uses: actions/cache@v6
+        with:
+          path: ~/.composer/cache
+          key: composer-${{ hashFiles('composer.lock') }}
+      - run: composer install --no-interaction --prefer-dist
+      - run: composer audit
+      - run: cp .env.example .env && php artisan key:generate
+      - run: vendor/bin/pint --test
+      - run: vendor/bin/phpstan analyse --no-progress --memory-limit=1G
+      - run: vendor/bin/pest --coverage --min=90
+
+  image:
+    name: Production image (concurrency proof, scan, push on main)
+    runs-on: ubuntu-latest
+    needs: check
+    permissions:
+      contents: read
+      packages: write
+    env:
+      IMAGE: ghcr.io/danielcamucatto/booking-api
+    steps:
+      - uses: actions/checkout@v7
+      - name: Start the production image with PostgreSQL
+        run: |
+          docker compose -f compose.prod.yaml up -d --build --wait
+          docker compose -f compose.prod.yaml exec -T app php artisan migrate --force --no-interaction
+          docker compose -f compose.prod.yaml exec -T app php artisan db:seed --force --no-interaction
+      - name: 50 concurrent bookings of one slot, 20 concurrent retries
+        run: BASE_URL=http://localhost:8020 tests/concurrency.sh
+      - run: docker tag booking-api-app "$IMAGE:${{ github.sha }}"
+      - uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          image-ref: ${{ env.IMAGE }}:${{ github.sha }}
+          severity: CRITICAL,HIGH
+          ignore-unfixed: true
+          exit-code: '1'
+      - if: github.ref == 'refs/heads/main'
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - if: github.ref == 'refs/heads/main'
+        run: |
+          docker tag "$IMAGE:${{ github.sha }}" "$IMAGE:latest"
+          docker push "$IMAGE:${{ github.sha }}"
+          docker push "$IMAGE:latest"
+      - if: failure()
+        run: docker compose -f compose.prod.yaml logs app
