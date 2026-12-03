@@ -24,6 +24,7 @@ jobs:
         options: --health-cmd "pg_isready -U booking" --health-interval 2s --health-retries 30
     env:
       DB_HOST: 127.0.0.1
+      DB_PORT: 5432
       DB_USERNAME: booking
       DB_PASSWORD: booking
     steps:
