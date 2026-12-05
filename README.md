@@ -104,6 +104,10 @@ tests/concurrency.sh    the concurrency proof
 docs/                   design and ADRs
 ```
 
+## Author
+
+Built by [Daniel Camuçatto](https://danielcamucatto.dev.br/?utm_source=github&utm_medium=readme&utm_campaign=booking-api), who writes about software engineering and security with AI agents at [danielcamucatto.dev.br/artigos](https://danielcamucatto.dev.br/artigos/?utm_source=github&utm_medium=readme&utm_campaign=booking-api) (pt-BR).
+
 ## License
 
 MIT
